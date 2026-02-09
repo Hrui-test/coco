@@ -1,0 +1,6 @@
+import unqualified itf.IStatusMonitor
+
+@runtime(.SingleThreaded)
+external component ExtStatusMonitor {
+    val providedStatusMonitor : Provided<IStatusMonitor>
+}

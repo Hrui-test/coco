@@ -1,0 +1,6 @@
+enum Status{
+    case Preparing
+    case Ready
+    case Swapping
+    case Unknown
+}

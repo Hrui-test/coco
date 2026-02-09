@@ -1,0 +1,8 @@
+import CPP
+
+@CPP.mapToType("HGXY_ERR_IID", .Value, .User("sw/HYheaders/HG_basic.h"))
+external type ErrorIid
+
+external function EnableErrorIid(err : &out ErrorIid) : Nil = {
+    err = _;
+}

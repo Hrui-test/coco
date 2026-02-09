@@ -1,0 +1,6 @@
+import unqualified itf.IEventHandler
+
+@runtime(.SingleThreaded)
+external component ExtEventHandler {
+    val provideEventHandler : Provided<IEventHandler>
+}

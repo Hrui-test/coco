@@ -1,0 +1,5 @@
+import CPP
+
+@derive(Default)
+@CPP.mapToType("WS::CSDRL::SwapLogicalAction", .Value, .User("ws/csdrl/gen/cplus/CSDRLMsg.pb.h"))
+external type LogicalId

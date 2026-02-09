@@ -1,0 +1,7 @@
+enum State{
+    case Initialized
+    case Initializing
+    case Terminated
+    case Terminating
+    case RecoveryRequired
+}

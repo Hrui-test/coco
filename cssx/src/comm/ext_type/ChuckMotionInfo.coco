@@ -1,0 +1,5 @@
+import CPP
+
+@derive(Default)
+@CPP.mapToType("Cxxx::CXXXChkMotionInfo", .Value, .User("mc/cxxx/gen./cplus/CHkSwapServiceMsg.pb.h"))
+external type ChkMotionInfo

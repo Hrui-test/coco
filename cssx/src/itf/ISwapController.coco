@@ -1,0 +1,158 @@
+import unqualified comm.ext_type.ChkId
+import unqualified comm.ext_type.ErrorIid
+
+port ISwapController {
+	function RequestCxxxM2e(cid : ChkId) : Nil
+    function RequestCxxxE2m(cid : ChkId) : Nil
+    function RequestSafeSwap() : Nil
+    function RequestAbort() : Nil
+
+    outgoing signal OnProductionSwapSucceeded() 
+    outgoing signal OnProductionSwapFailed(err : ErrorIid) 
+    outgoing signal OnPrepareE2mFailed(err : ErrorIid) 
+    outgoing signal OnPrepareM2eFailed(err : ErrorIid) 
+    outgoing signal OnAbortFinished() 
+    
+    machine {
+        state Idle{
+            RequestCxxxM2e(_) = setNextState(m2eCalled)
+            RequestCxxxE2m(_) = setNextState(e2mCalled)
+            RequestSafeSwap() = {}
+            
+            RequestAbort() = nondet{
+                {   //aborting
+                    setNextState(abortAfterIdle)
+                },
+                {   //立即完成
+                    //OnPrepareE2mFailed(_);
+                    OnAbortFinished();
+                    setNextState(Idle)
+                }
+            }
+        }
+
+        state abortAfterIdle{
+            spontaneous ={
+                OnAbortFinished();
+                setNextState(Idle);
+            }
+        }
+
+        state m2eCalled{
+            RequestAbort() = nondet {
+                {
+                    setNextState(abortAfterM2e)
+                },
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+
+            RequestCxxxE2m(_) = setNextState(CalledBoth)
+            //可能返回失败，单m2e成功不关心
+            @unreliable
+            spontaneous = {
+                OnPrepareM2eFailed(_);
+                setNextState(Idle);
+            }
+        }
+
+        state abortAfterM2e {
+            spontaneous = nondet{
+                {
+                    OnPrepareM2eFailed(_);
+                    setNextState(AbortingFinish)
+                },
+                // @eventually
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+        }
+
+        state e2mCalled{
+            RequestAbort() = nondet {
+                {
+                    setNextState(abortAfterE2m)
+                },
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+            
+            RequestCxxxM2e(_) = setNextState(CalledBoth)
+            @unreliable
+            spontaneous = {
+                OnPrepareE2mFailed(_);
+                setNextState(Idle)
+            }
+        }
+
+        state abortAfterE2m {
+            spontaneous = nondet{
+                {
+                    OnPrepareE2mFailed(_);
+                    setNextState(AbortingFinish)
+                },
+                //@eventually
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+        }
+
+        state CalledBoth{
+            RequestAbort() = nondet{
+                { 
+                    setNextState(abortAfterBoth);
+                },
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+            
+            spontaneous = nondet{
+                {
+                    OnProductionSwapFailed(_);
+                    setNextState(Idle);
+                },
+                //@eventually
+                {
+                    OnProductionSwapSucceeded();
+                    setNextState(Idle);
+                }
+            }
+        }
+
+        state abortAfterBoth{
+            spontaneous = nondet{
+                {
+                    OnPrepareM2eFailed(_);
+                    setNextState(AbortingFinish)
+                },
+                {
+                    OnPrepareE2mFailed(_);
+                    setNextState(AbortingFinish)
+                },
+                //@eventually
+                {
+                    OnAbortFinished();
+                    setNextState(Idle);
+                }
+            }
+        }
+
+        state AbortingFinish{
+            @eventually
+            spontaneous = {
+                OnAbortFinished();
+                setNextState(Idle)
+            }
+        }
+    }
+}

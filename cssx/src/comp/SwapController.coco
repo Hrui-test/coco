@@ -1,0 +1,145 @@
+import unqualified itf.IProductionSwap
+import unqualified itf.ISafeSwap
+import unqualified itf.ISwapController
+import unqualified itf.IEventHandler
+
+@queue(5)
+@runtime(.SingleThreaded)
+component SwapController {
+    val provideSwapController : Provided<ISwapController>
+    val requireProductionSwap : Required<IProductionSwap>
+    val requireSafeSwap : Required<ISafeSwap>
+    val requireEventHandler : Required<IEventHandler>
+
+    machine{
+        requireProductionSwap.OnAbortFinished()= {
+            provideSwapController.OnAbortFinished();
+            setNextState(Idle)
+        }
+        requireProductionSwap.OnPrepareSwapM2eFailed(_)={}
+        requireProductionSwap.OnPrepareSwapE2mFailed(_)={}          
+
+        state Idle{
+            provideSwapController.RequestCxxxM2e(cid) = {
+                requireProductionSwap.RequestM2e(cid);
+                setNextState(m2eCalled);
+            }
+            provideSwapController.RequestCxxxE2m(cid) = {
+                requireProductionSwap.RequestE2m(cid);
+                setNextState(e2mCalled);
+            }
+            provideSwapController.RequestSafeSwap() = {
+                requireSafeSwap.RequestSafeSwap();
+                setNextState(Idle)
+            }
+            requireSafeSwap.OnSafeSwapFinished() = {}
+
+            provideSwapController.RequestAbort() = {
+                requireProductionSwap.RequestAbort();
+                setNextState(abortAfterIdle)
+            }
+        }
+
+        state abortAfterIdle{
+            requireProductionSwap.OnAbortFinished() = {
+                provideSwapController.OnAbortFinished();
+                setNextState(Idle)
+            }
+        }
+
+        state m2eCalled{
+            provideSwapController.RequestAbort() = {
+                requireProductionSwap.RequestAbort();
+                setNextState(abortAfterM2e)
+            }
+            provideSwapController.RequestCxxxE2m(cid) = {
+                requireProductionSwap.RequestE2m(cid);
+                setNextState(CalledBoth)
+            }
+            requireProductionSwap.OnPrepareSwapM2eFailed(err)={
+                provideSwapController.OnPrepareM2eFailed(err);
+                setNextState(Idle);
+            }
+        }
+
+        state abortAfterM2e{
+            requireProductionSwap.OnPrepareSwapM2eFailed(err)={
+                provideSwapController.OnPrepareM2eFailed(err);
+                setNextState(AbortingFinish)
+            }
+            requireProductionSwap.OnPrepareSwapE2mFailed(err) = {
+                provideSwapController.OnPrepareM2eFailed(err);
+                setNextState(AbortingFinish)
+            }
+        }
+
+        state e2mCalled{
+            provideSwapController.RequestAbort() = {
+                requireProductionSwap.RequestAbort();
+                setNextState(abortAfterE2m);
+            }
+            provideSwapController.RequestCxxxM2e(cid) = {
+                requireProductionSwap.RequestM2e(cid);
+                setNextState(CalledBoth)
+            }
+            
+            requireProductionSwap.OnPrepareSwapE2mFailed(err)={
+                provideSwapController.OnPrepareE2mFailed(err);
+                setNextState(Idle)
+            }
+        }
+
+        state abortAfterE2m{
+            requireProductionSwap.OnPrepareSwapE2mFailed(err)={
+                provideSwapController.OnPrepareE2mFailed(err);
+                setNextState(AbortingFinish)
+            }
+            requireProductionSwap.OnPrepareSwapM2eFailed(err) = {
+                provideSwapController.OnPrepareE2mFailed(err);
+                setNextState(AbortingFinish)
+            }
+        }
+
+        state CalledBoth{
+            provideSwapController.RequestAbort() = {
+                requireProductionSwap.RequestAbort();
+                setNextState(abortAfterBoth)
+            }
+            
+            requireProductionSwap.OnProductionSwapSucceeded()={
+                provideSwapController.OnProductionSwapSucceeded();
+                setNextState(Idle);
+            }
+            requireProductionSwap.OnProductionSwapFailed(err) ={
+                provideSwapController.OnProductionSwapFailed(err);
+                setNextState(Idle);
+            } 
+            requireProductionSwap.OnPrepareSwapM2eFailed(err) = {
+                provideSwapController.OnProductionSwapFailed(err);
+                setNextState(Idle)
+            }
+            requireProductionSwap.OnPrepareSwapE2mFailed(err) = {
+                provideSwapController.OnProductionSwapFailed(err);
+                setNextState(Idle)
+            }
+        }
+
+        state abortAfterBoth{
+            requireProductionSwap.OnPrepareSwapM2eFailed(err)={
+                provideSwapController.OnPrepareM2eFailed(err);
+                setNextState(AbortingFinish);
+            }
+            requireProductionSwap.OnPrepareSwapE2mFailed(err)={
+                provideSwapController.OnPrepareE2mFailed(err);
+                setNextState(AbortingFinish)
+            }
+        }
+
+        state AbortingFinish{
+            requireProductionSwap.OnAbortFinished()= {
+                provideSwapController.OnAbortFinished();
+                setNextState(Idle)
+            }
+        }
+    }
+}

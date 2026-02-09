@@ -1,0 +1,6 @@
+import unqualified itf.IMainControllerImpl
+
+@runtime(.SingleThreaded)
+external component ExtExternalClient {
+    val requireMainController : Required<IMainControllerImpl>
+}

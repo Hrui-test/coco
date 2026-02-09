@@ -1,0 +1,6 @@
+import unqualified itf.IPublisher
+
+@runtime(.SingleThreaded)
+external component ExtPublisher {
+    val providedPublisher : Provided<IPublisher>
+}

@@ -1,0 +1,6 @@
+import unqualified itf.IStateManagerStub
+
+@runtime(.SingleThreaded)
+external component ExtStateManagerStub {
+    val providedStateManagerStub : Provided<IStateManagerStub>
+}

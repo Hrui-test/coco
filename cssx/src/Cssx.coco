@@ -1,0 +1,43 @@
+import comp.SafeSwap
+import comp.SwapController
+import comp.ProductionSwap
+import comp.MainControllerImpl
+
+import ext.ExternalClient
+import ext.SafeSwapStub
+import ext.Publisher
+import ext.ProductionSwapStub
+import ext.EventHandler
+import ext.StatusMonitor
+import ext.StateManagerStub
+@runtime(.SingleThreaded)
+component CxxxSysComp {
+
+    val client : ExternalClient.ExtExternalClient
+    val safeSwap : SafeSwap.SafeSwap
+    val extSafeSwapStub : SafeSwapStub.ExtSafeSwapStub
+    val swapController : SwapController.SwapController
+    val extProductionSwapStub : ProductionSwapStub.ExtProductionSwapStub
+    val productionSwap : ProductionSwap.ProductionSwap
+    val extEventHandler : EventHandler.ExtEventHandler
+    val mainControllerImpl : MainControllerImpl.MainControllerImpl
+    val extStatusMonitor : StatusMonitor.ExtStatusMonitor
+    val extPublisher : Publisher.ExtPublisher
+    val extStateManagerStub : StateManagerStub.ExtStateManagerStub
+
+    init() = {
+        connect(safeSwap.requireSafeSwapStub, extSafeSwapStub.provideSafeSwapStub);
+        connect(safeSwap.providedSafeSwap, swapController.requireSafeSwap);
+        connect(extProductionSwapStub.providedProductionSwapStub, productionSwap.requireProductionSwapStub);
+        connect(productionSwap.provideProductionSwap, swapController.requireProductionSwap);
+        connect(swapController.requireEventHandler, extEventHandler.provideEventHandler);
+        connect(swapController.provideSwapController, mainControllerImpl.requireSwapController);
+        connect(productionSwap.requireEventHandler, extEventHandler.provideEventHandler);
+        connect(productionSwap.requireStatusMonitor, extStatusMonitor.providedStatusMonitor);
+        connect(productionSwap.requirePublisher, extPublisher.providedPublisher);
+        connect(mainControllerImpl.requireStateManagerStub, extStateManagerStub.providedStateManagerStub);
+        connect(mainControllerImpl.requireStatusMonitor, extStatusMonitor.providedStatusMonitor);
+        connect(client.requireMainController, mainControllerImpl.provideMainControllerImpl);
+    }
+
+}

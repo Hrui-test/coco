@@ -1,0 +1,6 @@
+import unqualified itf.IProductionSwapStub
+
+@runtime(.SingleThreaded)
+external component ExtProductionSwapStub {
+    val providedProductionSwapStub : Provided<IProductionSwapStub>
+}

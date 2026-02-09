@@ -1,0 +1,106 @@
+import unqualified comm.ext_type.ChkId
+import unqualified comm.ext_type.ErrorIid
+
+port IProductionSwap {
+    function RequestM2e(cid : ChkId) : Nil
+    function RequestE2m(cid : ChkId) : Nil
+    function RequestAbort() : Nil
+
+    outgoing signal OnProductionSwapSucceeded() 
+    outgoing signal OnProductionSwapFailed(err : ErrorIid) 
+    outgoing signal OnPrepareSwapE2mFailed(err : ErrorIid)
+    outgoing signal OnPrepareSwapM2eFailed(err : ErrorIid) 
+    outgoing signal OnAbortFinished() 
+
+
+    machine {
+        state Idle {
+            RequestM2e(_) = setNextState(WaitingForE2m)
+            RequestE2m(_) = setNextState(WaitingForM2e)
+            RequestAbort() = OnAbortFinished()
+        }
+
+        state Aborting {
+            spontaneous = nondet {
+                @eventually
+                {
+                    // optional OnPrepareSwapE2mFailed(_);
+                    // optional OnPrepareSwapM2eFailed(_);
+                    setNextState(Idle);
+                    OnAbortFinished();
+                },
+                { OnPrepareSwapE2mFailed(_)},
+                { OnPrepareSwapM2eFailed(_)},
+                // {OnPrepareSwapE2mFailed(_); OnPrepareSwapM2eFailed(_);}
+            }
+        }
+
+        state Swapping {
+            RequestAbort() = setNextState(Aborting)
+
+            //@unreliable
+            spontaneous = nondet {
+                //@eventually
+                {
+                    setNextState(Idle);
+                    OnProductionSwapSucceeded();
+                },
+                {
+                    setNextState(Idle);
+                    OnProductionSwapFailed(_);
+                }
+            }
+            //@unreliable
+            spontaneous = nondet {
+                {
+                    setNextState(Idle);
+                    OnPrepareSwapE2mFailed(_);
+                },
+                {
+                    setNextState(Idle);
+                    OnPrepareSwapM2eFailed(_);
+                }
+            }
+        }
+
+        state WaitingForM2e {
+            RequestM2e(_) = setNextState(Swapping)
+
+            RequestAbort() = nondet {
+                {
+                    setNextState(Idle);
+                    OnAbortFinished();
+                },
+                {
+                    setNextState(Aborting);
+                }
+            }
+
+            @unreliable
+            spontaneous = {
+                OnPrepareSwapE2mFailed(_);
+                setNextState(Idle);
+            }
+        }
+
+        state WaitingForE2m {
+            RequestE2m(_) = setNextState(Swapping)
+
+            RequestAbort() = nondet {
+                {
+                    setNextState(Idle);
+                    OnAbortFinished();
+                },
+                {
+                    setNextState(Aborting);
+                }
+            }
+
+            @unreliable
+            spontaneous = {
+                OnPrepareSwapM2eFailed(_);
+                setNextState(Idle);
+            }
+        }
+    }
+}

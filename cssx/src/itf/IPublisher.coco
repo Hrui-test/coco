@@ -1,0 +1,17 @@
+import unqualified comm.ext_type.ChkMotionInfo
+import unqualified comm.ext_type.ErrorIid
+
+port IPublisher {
+    function PublishCxxxChkMotionInfo(info : ChkMotionInfo) : Nil
+    function PublishCxxxProductionFinishM2eSwap(err : ErrorIid) : Nil
+    function PublishCxxxProductionFinishE2mSwap(err : ErrorIid) : Nil
+    function PublishCxxxProductionFinishPrepareSwap(err : ErrorIid) : Nil
+
+    machine {
+        PublishCxxxChkMotionInfo(_) = {}
+        PublishCxxxProductionFinishM2eSwap(_) = {}
+        PublishCxxxProductionFinishE2mSwap(_) = {}
+        PublishCxxxProductionFinishPrepareSwap(_) = {}
+    }
+
+}

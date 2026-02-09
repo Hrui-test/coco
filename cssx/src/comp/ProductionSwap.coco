@@ -1,0 +1,381 @@
+import CPP
+import unqualified itf.IProductionSwap
+import unqualified itf.IProductionSwapStub
+import unqualified itf.IPublisher
+import unqualified itf.IStatusMonitor
+import unqualified itf.IEventHandler
+import unqualified comm.ext_type.ChkId
+import unqualified comm.ext_type.ErrorIid
+import unqualified comm.ext_type.LogicalId
+import unqualified comm.ext_type.ChkMotionInfo
+import unqualified comm.ext_type.ErrorCode
+
+@CPP.mapToValue("HGXY_ERR_IID_OK", .User("sw/HYHeaders/HG_basic.h"))
+external val err_ok : ErrorIid = _
+
+@CPP.mapToValue("Cxxx::CXXX_CHUNCK_MOTION_INFO_START_SW", .User("mc/cxxx/gen./cplus/CHkSwapServiceMsg.pb.h"))
+external val info_start : ChkMotionInfo = _
+
+@CPP.mapToValue("Mc::Cxxx::LPC_CXXX_M2E_REQUEST_ERROR", .User("sw/HYHeaders/HG_basic.h"))
+external val m2e_err : ErrorCode = _
+
+@CPP.mapToValue("Mc::Cxxx::LPC_CXXX_E2m_REQUEST_ERROR", .User("sw/HYHeaders/HG_basic.h"))
+external val e2m_err : ErrorCode = _
+
+
+@queue(5)
+@runtime(.SingleThreaded)
+component ProductionSwap{
+    val provideProductionSwap : Provided<IProductionSwap>
+    val requireProductionSwapStub : Required<IProductionSwapStub>
+    val requireEventHandler : Required<IEventHandler>
+    val requireStatusMonitor : Required<IStatusMonitor>
+    val requirePublisher : Required<IPublisher>
+
+    machine{
+        var _cid : ChkId
+        var _IGNORE : Slot<ErrorIid>
+        var _lid : LogicalId
+        var _err : Slot<ErrorIid>
+        var aborting : Bool
+        val msg : String = "Measure side chunk failed to prepare for swapping."
+
+        // requireProductionSwapStub.OnPrepareSwapE2mFinished(_, _)={}
+        // requireProductionSwapStub.OnPrepareSwapM2eFinished(_, _)={}
+        function SwapErrorHelper(err : ErrorIid) : Nil = {
+            _IGNORE = requireProductionSwapStub.FlushQueue();
+            requireStatusMonitor.FlushStatus();
+
+            setNextState(Idle);
+            provideProductionSwap.OnProductionSwapFailed(err);
+        }
+
+        function PrepareErrorHelper(err : ErrorIid, e2m : Bool) : Bool = {
+            if(requireEventHandler.HasError(err)){
+                _IGNORE = requireProductionSwapStub.FlushQueue();
+                requireStatusMonitor.FlushStatus();
+                setNextState(Idle);
+                if(e2m){
+                    provideProductionSwap.OnPrepareSwapE2mFailed(err);
+                }else{
+                    provideProductionSwap.OnPrepareSwapM2eFailed(err);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        function RevokeHelper(var err : ErrorIid, lid : LogicalId, e2m : Bool) : Nil = {
+            if(!requireEventHandler.HasError(err)){
+                err = requireProductionSwapStub.GetSwapResult(lid);
+            }
+
+            if(requireEventHandler.HasError(err)){
+                //TODO:LH
+                _IGNORE = requireProductionSwapStub.FlushQueue();
+            }else{
+                //TODO:LH
+                if (e2m) {
+                    err = requireProductionSwapStub.RevokeSwapE2m();
+                }else{
+                    _IGNORE = requireProductionSwapStub.RevokeSwapM2e();
+                }
+
+                if(requireEventHandler.HasError(err)) {
+                    _IGNORE = requireProductionSwapStub.FlushQueue();
+                }
+            }
+
+            requireStatusMonitor.FlushStatus();
+            aborting = false;
+            setNextState(Idle);
+            provideProductionSwap.OnAbortFinished();
+        }
+
+        function AbortlnSwappingHelper() : Nil = {
+            _IGNORE = requireProductionSwapStub.FlushQueue();
+            requireStatusMonitor.FlushStatus();
+            aborting = false;
+            setNextState(Idle);
+            provideProductionSwap.OnAbortFinished();
+        }
+
+        function DoProductionSwap(e2mLid : LogicalId, m2eLid : LogicalId) : Nil = {
+            var err : ErrorIid = requireProductionSwapStub.GetSwapResult(e2mLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+
+            err = requireProductionSwapStub.GetSwapResult(m2eLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+            requirePublisher.PublishCxxxProductionFinishPrepareSwap(err_ok);
+            requirePublisher.PublishCxxxChkMotionInfo(info_start);
+
+            var startLid : LogicalId;
+            err = requireProductionSwapStub.StartSwap(&startLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishM2eSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+
+            var finishLid : LogicalId;
+            err = requireProductionSwapStub.FinishSwap(&finishLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishM2eSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+
+            err = requireProductionSwapStub.GetSwapResult(startLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishM2eSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+
+            err = requireProductionSwapStub.ZeroStage(_cid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishM2eSwap(err);
+                SwapErrorHelper(err);
+                return nil;
+            }
+            requirePublisher.PublishCxxxProductionFinishM2eSwap(err_ok);
+
+            err = requireProductionSwapStub.GetSwapResult(finishLid);
+            if(requireEventHandler.HasError(err)){
+                requirePublisher.PublishCxxxProductionFinishE2mSwap(err_ok);
+                SwapErrorHelper(err);
+                return nil;
+            }
+
+            requireStatusMonitor.FlushStatus();
+            requirePublisher.PublishCxxxProductionFinishE2mSwap(err_ok);
+
+            requirePublisher.PublishCxxxChkMotionInfo(info_start);
+            provideProductionSwap.OnProductionSwapSucceeded();
+            setNextState(Idle);
+        }
+
+        state Idle{
+            provideProductionSwap.RequestE2m(cid) = {
+                requireProductionSwapStub.PrepareSwapE2m(cid);
+                setNextState(E2mPreparingAndM2eIdle);
+            }
+            provideProductionSwap.RequestM2e(cid) = {
+                requireProductionSwapStub.PrepareSwapM2e(cid);
+                _cid = cid;
+                setNextState(E2mIdleAndM2ePreparing)
+            }
+            provideProductionSwap.RequestAbort() = provideProductionSwap.OnAbortFinished()
+        }
+
+        state E2mPreparingAndM2eIdle{
+            if(!aborting) provideProductionSwap.RequestM2e(cid) = {
+                    requireProductionSwapStub.PrepareSwapM2e(cid);
+                    _cid = cid;
+                    setNextState(E2mAndM2eBothPreparing)
+                }
+
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                    aborting = true;
+                }
+            requireProductionSwapStub.OnPrepareSwapE2mFinished(err,Iid)={
+                if(aborting){
+                    RevokeHelper(err,Iid,true)
+                }else{
+                if(!PrepareErrorHelper(err,true)){
+                    requireStatusMonitor.SetStatusSwapping();
+                    setNextState(E2mFinishedAndM2eIdle);
+                    _lid = Iid;
+                }
+                }
+            }
+        }
+
+        state E2mIdleAndM2ePreparing{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            if(!aborting) provideProductionSwap.RequestE2m(cid)={
+                requireProductionSwapStub.PrepareSwapE2m(cid);
+                setNextState(E2mAndM2eBothPreparing);
+            }
+            requireProductionSwapStub.OnPrepareSwapM2eFinished(err, lid)={
+                if(aborting) { 
+                    RevokeHelper(err,lid,false);
+                }else{
+                    if(!PrepareErrorHelper(err,false)) {
+                       requireStatusMonitor.SetStatusSwapping();    
+                       setNextState(E2mIdleAndM2eFinished);
+                       _lid = lid;
+                    }
+                }
+            }
+        }
+
+        state E2mFinishedAndM2eIdle{
+            if(!aborting) provideProductionSwap.RequestM2e(cid)={
+                requireProductionSwapStub.PrepareSwapM2e(cid);
+                _cid = cid;
+                setNextState(E2mFinishedAndM2ePreparing);
+            }
+            
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                RevokeHelper(err_ok,_lid,false);
+            }
+        }
+
+        state E2mIdleAndM2eFinished{
+            if(!aborting) provideProductionSwap.RequestE2m(cid)={
+                requireProductionSwapStub.PrepareSwapE2m(cid);
+                setNextState(E2mPreparingAndM2eFinished);
+            }
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                RevokeHelper(err_ok,_lid,false);
+            }
+        }
+        
+        state E2mAndM2eBothPreparing{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            requireProductionSwapStub.OnPrepareSwapE2mFinished(err,lid)={
+                if(requireEventHandler.HasError(err)){
+                    if(aborting){
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                    }else{
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(
+                            requireEventHandler.LinkException(e2m_err, err, msg)
+                        );
+                    }
+                    _IGNORE = requireProductionSwapStub.FlushQueue();
+                    requireStatusMonitor.FlushStatus();
+
+                    if(aborting) {
+                        provideProductionSwap.OnPrepareSwapE2mFailed(err);
+                        setNextState(E2mFailedAndM2ePreparing)
+                    }else{
+                        //EH
+                        _err = err;
+                        setNextState(E2mFailedAndM2ePreparing);
+                    }
+                }else{
+                    requireStatusMonitor.SetStatusSwapping();
+                    _lid = lid;
+                    setNextState(E2mFinishedAndM2ePreparing);
+                }
+            }
+            requireProductionSwapStub.OnPrepareSwapM2eFinished(err,lid)={
+                if(requireEventHandler.HasError(err)){
+                    if(aborting){
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                    }else{
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(
+                            requireEventHandler.LinkException(m2e_err,err,msg)
+                        );
+                    }
+                    _IGNORE = requireProductionSwapStub.FlushQueue();
+                    requireStatusMonitor.FlushStatus();
+
+                    if(aborting){
+                        provideProductionSwap.OnPrepareSwapM2eFailed(err);
+                        setNextState(E2mPreparingAndM2eFailed)
+                    }else{
+                        //EH
+                        _err = err;
+                        setNextState(E2mPreparingAndM2eFailed);
+                    }
+                }else{
+                    requireStatusMonitor.SetStatusSwapping();
+                    _lid = lid;
+                    setNextState(E2mPreparingAndM2eFinished);
+                }
+            }
+        }
+
+        state E2mFailedAndM2ePreparing{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            requireProductionSwapStub.OnPrepareSwapM2eFinished(_,_)={
+                if(aborting){
+                    AbortlnSwappingHelper();
+                }else{
+                    setNextState(Idle);
+                    provideProductionSwap.OnPrepareSwapE2mFailed(_err);
+                }
+            }
+
+        }
+
+        state E2mPreparingAndM2eFailed{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            requireProductionSwapStub.OnPrepareSwapE2mFinished(_,_)={
+                if(aborting){
+                    AbortlnSwappingHelper();
+                }else{
+                    setNextState(Idle);
+                    provideProductionSwap.OnPrepareSwapM2eFailed(_err);
+                }
+            }
+        }
+
+        state E2mFinishedAndM2ePreparing{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            requireProductionSwapStub.OnPrepareSwapM2eFinished(err,lid)={
+                if(requireEventHandler.HasError(err)){
+                    if(aborting){
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                    }else{
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(
+                            requireEventHandler.LinkException(m2e_err,err,msg)
+                        );
+                    }
+                }
+                if(aborting){
+                    AbortlnSwappingHelper();
+                }else{
+                    if(!PrepareErrorHelper(err,false)){
+                        DoProductionSwap(_lid,lid);
+                    }
+                }
+            }
+        }
+
+        state E2mPreparingAndM2eFinished{
+            if(!aborting) provideProductionSwap.RequestAbort()={
+                aborting = true;
+            }
+            requireProductionSwapStub.OnPrepareSwapE2mFinished(err,lid)={
+                if(requireEventHandler.HasError(err)){
+                    if(aborting){
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(err);
+                    }else{
+                        requirePublisher.PublishCxxxProductionFinishPrepareSwap(
+                            requireEventHandler.LinkException(e2m_err,err,msg)
+                        );
+                    }
+                }
+                if(aborting){
+                    AbortlnSwappingHelper();
+                }else{
+                    if(!PrepareErrorHelper(err,false)){
+                        DoProductionSwap(_lid,lid);
+                    }
+                }
+            }
+        }
+    }
+}
+

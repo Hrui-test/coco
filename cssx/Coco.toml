@@ -1,0 +1,10 @@
+[package]
+name = "CXXX"
+sources = ["src"]
+
+[language]
+profiles = ["C++"]
+standard = "2024"
+
+[generator]
+defaultLanguage = "C++"

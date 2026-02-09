@@ -1,0 +1,77 @@
+import unqualified comm.ext_type.ChkId
+import unqualified comm.ext_type.ErrorIid
+import unqualified comm.ext_type.LogicalId
+
+port IProductionSwapStub {
+    function FlushQueue() : ErrorIid
+
+    function PrepareSwapE2m(cid : ChkId) : Nil
+    function PrepareSwapM2e(cid : ChkId) : Nil
+
+    function RevokeSwapE2m() : ErrorIid
+    function RevokeSwapM2e() : ErrorIid
+
+    function StartSwap(Iid : &mut LogicalId) : ErrorIid
+    function FinishSwap(Iid : &mut LogicalId) : ErrorIid
+
+    function GetSwapResult(Iid : LogicalId) : ErrorIid
+    function ZeroStage(cid : ChkId) : ErrorIid
+
+    outgoing signal OnPrepareSwapE2mFinished(err : ErrorIid, Iid : LogicalId) 
+    outgoing signal OnPrepareSwapM2eFinished(err : ErrorIid, Iid : LogicalId) 
+
+    machine {
+        FinishSwap(_) = {return _;}
+        FlushQueue() = {return _;}
+        RevokeSwapE2m() = {return _;}
+        RevokeSwapM2e() = {return _;}
+        StartSwap(_) = {return _;}
+        ZeroStage(_) = {return _;}
+
+        state Idle {
+            PrepareSwapM2e(_) = setNextState(waitingForM2eFinished)
+            PrepareSwapE2m(_) = setNextState(waitingForE2mFinished)
+            GetSwapResult(_) = {return _;}
+        }
+
+        state waitingForM2eFinished {
+            PrepareSwapE2m(_) = setNextState(waitingForBothFinished)
+            spontaneous =  {
+                OnPrepareSwapM2eFinished(_, _);
+                setNextState(Idle);
+            }
+        }
+
+        state waitingForE2mFinished {
+            PrepareSwapM2e(_) = setNextState(waitingForBothFinished)
+            spontaneous =  {
+                OnPrepareSwapE2mFinished(_, _);
+                setNextState(Idle);
+            }
+        }
+
+        state waitingForBothFinished{
+            // PrepareSwapE2m(_)={}
+            // PrepareSwapM2e(_) ={}
+            spontaneous =  nondet {
+                {OnPrepareSwapM2eFinished(_, _);
+                    setNextState(afterm2e)
+                },
+                {OnPrepareSwapE2mFinished(_, _);
+                    setNextState(aftere2m)}
+            }
+        }
+        state afterm2e{
+            spontaneous = {
+                OnPrepareSwapE2mFinished(_, _);
+                setNextState(Idle)
+            }
+        }
+        state aftere2m{
+            spontaneous = {
+                OnPrepareSwapM2eFinished(_, _);
+                setNextState(Idle)
+            }
+        }
+    }
+}

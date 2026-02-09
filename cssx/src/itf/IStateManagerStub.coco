@@ -1,0 +1,15 @@
+import unqualified comm.State
+
+port IStateManagerStub {
+    function GetControlState() : State
+
+    machine {
+        GetControlState() = nondet {
+            {return .Initialized; },
+            {return .Initializing; },
+            {return .Terminated; },
+            {return .Terminating; },
+            {return .RecoveryRequired; },
+        }
+    }
+}

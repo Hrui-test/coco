@@ -1,0 +1,17 @@
+import unqualified comm.ext_type.ErrorCode
+import unqualified comm.ext_type.ErrorIid
+//import unqualified comm.ext_type.StdString
+
+port IEventHandler {
+    function HasError(err : ErrorIid) : Bool
+    function LinkException(errCode : ErrorCode, errIid : ErrorIid, msg : String) : ErrorIid
+
+
+    machine {
+        HasError(_) = nondet {
+            {return false;},
+            {return true;},
+        }
+        LinkException(_, _, _) = {return _;}
+    }
+}

@@ -1,0 +1,4 @@
+import CPP
+
+@CPP.mapToType("HGXY_ERR_CODE", .Value, .User("sw/HYHeaders/HG_basic.h"))
+external type ErrorCode

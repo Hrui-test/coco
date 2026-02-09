@@ -1,0 +1,6 @@
+import unqualified itf.ISafeSwapStub
+
+@runtime(.SingleThreaded)
+external component ExtSafeSwapStub {
+    val provideSafeSwapStub : Provided<ISafeSwapStub>
+}

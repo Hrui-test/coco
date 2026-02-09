@@ -1,0 +1,172 @@
+import itf.IMainControllerImpl
+import itf.IStateManagerStub
+import itf.IStatusMonitor
+import itf.ISwapController
+import comm.ext_type.ErrorIid
+
+import comm.State
+import comm.Status
+
+@queue(4)
+@runtime(.SingleThreaded)
+component MainControllerImpl {
+    val provideMainControllerImpl : Provided<IMainControllerImpl.IMainControllerImpl>
+    val requireStateManagerStub : Required<IStateManagerStub.IStateManagerStub>
+    val requireStatusMonitor : Required<IStatusMonitor.IStatusMonitor>
+    val requireSwapController : Required<ISwapController.ISwapController>
+
+    machine {
+        var err : Slot<ErrorIid.ErrorIid>
+
+        requireSwapController.OnProductionSwapSucceeded() = {
+            provideMainControllerImpl.OnProductionSwapSucceeded();
+            setNextState(Idle);
+        }
+
+        requireSwapController.OnProductionSwapFailed(err) = {
+            provideMainControllerImpl.OnProductionSwapFailed(err);
+            setNextState(Idle);
+        }
+        
+
+        requireSwapController.OnPrepareM2eFailed(err) = {
+            provideMainControllerImpl.OnPrepareM2eFailed(err);
+            setNextState(Idle)
+        }
+
+        requireSwapController.OnPrepareE2mFailed(err) = {
+            provideMainControllerImpl.OnPrepareE2mFailed(err);
+            setNextState(Idle)
+        }
+
+        state Idle {
+
+            provideMainControllerImpl.CxxxSafeSwap() = {
+                val status : Status.Status = requireStatusMonitor.GetStatus();
+                if(status == .Preparing || status == .Swapping) {
+                    // TODO:EH
+                } else if (requireStateManagerStub.GetControlState() != .Initialized) {
+                    // TODO:EH
+                } else {
+                    requireSwapController.RequestSafeSwap();
+                }
+            }
+            
+            provideMainControllerImpl.CxxxAbort() = {
+                requireSwapController.RequestAbort();
+                setNextState(Aborting);
+            }
+
+            provideMainControllerImpl.CxxxM2E(cid) = {
+                ErrorIid.EnableErrorIid(&err);
+                val status : Status.Status = requireStatusMonitor.GetStatus();
+                if (requireStateManagerStub.GetControlState() != .Initialized){
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareM2eFailed(err);
+                } else if (status != .Ready && status != .Swapping) {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareM2eFailed(err);
+                } else if (status == .Ready) {
+                    requireSwapController.RequestCxxxM2e(cid);
+                    setNextState(m2eCalled);
+                } else {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareM2eFailed(err);
+                }
+            }
+
+            provideMainControllerImpl.CxxxE2M(cid) = {
+                ErrorIid.EnableErrorIid(&err);
+                val status : Status.Status = requireStatusMonitor.GetStatus();
+                if (requireStateManagerStub.GetControlState() != .Initialized){
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                } else if (status != .Ready && status != .Swapping) {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                } else if (status == .Ready) {
+                    requireSwapController.RequestCxxxE2m(cid);
+                    setNextState(e2mCalled);
+                } else {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                }
+            }
+        }
+
+
+        state m2eCalled  {
+            provideMainControllerImpl.CxxxAbort() = {
+                requireSwapController.RequestAbort();
+                setNextState(Aborting);
+            }
+
+            provideMainControllerImpl.CxxxE2M(cid) = {
+                ErrorIid.EnableErrorIid(&err);
+                val status : Status.Status = requireStatusMonitor.GetStatus();
+                if (requireStateManagerStub.GetControlState() != .Initialized){
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                } else if (status != .Ready && status != .Swapping) {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                } else if (status == .Swapping || status == .Ready) {
+                    requireSwapController.RequestCxxxE2m(cid);
+                    setNextState(CalledBoth);
+                } else {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                }
+            }
+        }
+
+        state e2mCalled {
+
+            provideMainControllerImpl.CxxxAbort() = {
+                requireSwapController.RequestAbort();
+                setNextState(Aborting);
+            }
+
+            provideMainControllerImpl.CxxxM2E(cid) = {
+                ErrorIid.EnableErrorIid(&err);
+                val status : Status.Status = requireStatusMonitor.GetStatus();
+                if (requireStateManagerStub.GetControlState() != .Initialized){
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareM2eFailed(err);
+                } else if (status != .Ready && status != .Swapping) {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareM2eFailed(err);
+                } else if (status == .Swapping || status == .Ready) {
+                    requireSwapController.RequestCxxxM2e(cid);
+                    setNextState(CalledBoth);
+                } else {
+                    //TODO:EH
+                    provideMainControllerImpl.OnPrepareE2mFailed(err);
+                }
+            }
+        }
+
+        state CalledBoth {
+            provideMainControllerImpl.CxxxAbort() = {
+                requireSwapController.RequestAbort();
+                setNextState(Aborting);
+            }
+
+        }
+
+        state Aborting {
+            requireSwapController.OnAbortFinished() = {
+                provideMainControllerImpl.OnAbortFinished();
+                setNextState(Idle);
+            }
+
+            requireSwapController.OnPrepareE2mFailed(err) = {
+                provideMainControllerImpl.OnPrepareE2mFailed(err);
+            }
+
+            requireSwapController.OnPrepareM2eFailed(err) = {
+                provideMainControllerImpl.OnPrepareM2eFailed(err);
+            }
+        }
+    }
+}

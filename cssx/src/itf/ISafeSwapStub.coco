@@ -1,0 +1,12 @@
+port ISafeSwapStub {
+    function PrepareSafeSwap() : Nil
+    function StartSafeSwap() : Nil
+    function FinishSafeSwap() : Nil
+
+    machine {
+        PrepareSafeSwap() = {}
+        StartSafeSwap() = {}
+        FinishSafeSwap() = {}
+    }
+
+}

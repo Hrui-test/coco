@@ -1,0 +1,9 @@
+port ISafeSwap {
+    function RequestSafeSwap() : Nil
+    outgoing signal OnSafeSwapFinished() 
+
+    machine {
+        RequestSafeSwap() = OnSafeSwapFinished()
+    }
+
+}

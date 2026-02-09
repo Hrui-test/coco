@@ -1,0 +1,5 @@
+// import CPP
+
+// @derive(Default)
+// @CPP.mapToType("std::string", .Value, .System("string"))
+// external type String

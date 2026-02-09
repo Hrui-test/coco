@@ -1,0 +1,20 @@
+import unqualified itf.ISafeSwap
+import unqualified itf.ISafeSwapStub
+
+@runtime(.SingleThreaded)
+component SafeSwap {
+     val providedSafeSwap : Provided<ISafeSwap>
+     val requireSafeSwapStub : Required<ISafeSwapStub>
+
+     machine {
+        state Idle {
+            providedSafeSwap.RequestSafeSwap() = {
+                requireSafeSwapStub.PrepareSafeSwap();
+                requireSafeSwapStub.StartSafeSwap();
+                requireSafeSwapStub.FinishSafeSwap();
+                providedSafeSwap.OnSafeSwapFinished();
+            }
+        }
+     }
+
+}

@@ -1,0 +1,20 @@
+import unqualified comm.Status
+
+port IStatusMonitor {
+    function FlushStatus() : Nil
+    function GetStatus() : Status
+    function SetStatusSwapping() : Nil
+
+    machine {
+        FlushStatus() = {}
+
+        GetStatus() = nondet {
+            {return Status.Ready;},
+            {return Status.Unknown;},
+            {return Status.Swapping;},
+            {return Status.Preparing;},
+        }
+
+        SetStatusSwapping() = {}
+    }
+}
